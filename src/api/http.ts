@@ -1,9 +1,14 @@
 import axios from 'axios'
 
 const TOKEN_KEY = 'taller_access_token'
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
+
+if (!configuredApiUrl && import.meta.env.PROD) {
+  throw new Error('VITE_API_URL must be configured for a production build.')
+}
 
 export const http = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/v1',
+  baseURL: (configuredApiUrl ?? 'http://localhost:8080/api/v1').replace(/\/+$/, ''),
   headers: { 'Content-Type': 'application/json' },
 })
 
