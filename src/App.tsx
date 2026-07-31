@@ -1,0 +1,47 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { Toaster } from 'sonner'
+import { AppShell } from './components/AppShell'
+import { AuthProvider } from './context/AuthContext'
+import { useAuth } from './context/useAuth'
+import { ClientsPage } from './pages/ClientsPage'
+import { HistoryPage } from './pages/HistoryPage'
+import { LoginPage } from './pages/LoginPage'
+import { NewServicePage } from './pages/NewServicePage'
+import { UsersPage } from './pages/UsersPage'
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
+
+function ProtectedLayout() {
+  const { isAuthenticated } = useAuth()
+  return isAuthenticated ? <AppShell /> : <Navigate to="/login" replace />
+}
+
+function AdminRoute({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  return user?.role === 'ADMIN' ? children : <Navigate to="/nuevo-trabajo" replace />
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<ProtectedLayout />}>
+            <Route index element={<Navigate to="/nuevo-trabajo" replace />} />
+            <Route path="/nuevo-trabajo" element={<NewServicePage />} />
+            <Route path="/historial" element={<HistoryPage />} />
+            <Route path="/clientes" element={<ClientsPage />} />
+            <Route path="/administracion" element={<AdminRoute><UsersPage /></AdminRoute>} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <Toaster richColors position="top-right" />
+      </AuthProvider>
+    </QueryClientProvider>
+  )
+}
