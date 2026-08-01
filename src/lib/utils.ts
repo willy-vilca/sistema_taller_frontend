@@ -28,5 +28,5 @@ export function getErrorMessage(error: unknown, fallback = 'Ocurrió un error in
 }
 
 export function todayIso() {
-  return new Date().toISOString().slice(0, 10)
+  return format(new Date(), 'yyyy-MM-dd')
 }

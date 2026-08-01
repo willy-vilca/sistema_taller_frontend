@@ -6,9 +6,12 @@ import { AppShell } from './components/AppShell'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/useAuth'
 import { ClientsPage } from './pages/ClientsPage'
+import { CalendarPage } from './pages/CalendarPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
 import { NewServicePage } from './pages/NewServicePage'
+import { NewScheduledServicePage } from './pages/NewScheduledServicePage'
+import { ScheduledServicesPage } from './pages/ScheduledServicesPage'
 import { UsersPage } from './pages/UsersPage'
 
 const queryClient = new QueryClient({
@@ -34,7 +37,10 @@ export default function App() {
           <Route element={<ProtectedLayout />}>
             <Route index element={<Navigate to="/nuevo-trabajo" replace />} />
             <Route path="/nuevo-trabajo" element={<NewServicePage />} />
+            <Route path="/nuevo-servicio-programado" element={<NewScheduledServicePage />} />
             <Route path="/historial" element={<HistoryPage />} />
+            <Route path="/servicios-programados" element={<ScheduledServicesPage />} />
+            <Route path="/calendario" element={<CalendarPage />} />
             <Route path="/clientes" element={<ClientsPage />} />
             <Route path="/administracion" element={<AdminRoute><UsersPage /></AdminRoute>} />
           </Route>

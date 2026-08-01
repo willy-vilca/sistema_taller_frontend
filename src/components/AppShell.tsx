@@ -1,4 +1,4 @@
-import { CarFront, ClipboardPlus, History, LogOut, Menu, Settings, Users, Wrench } from 'lucide-react'
+import { CalendarDays, CalendarPlus, CarFront, ClipboardPlus, History, LogOut, Menu, Settings, Users, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
@@ -7,6 +7,8 @@ import { cn } from '../lib/utils'
 const baseNavigation = [
   { to: '/nuevo-trabajo', label: 'Nuevo trabajo', icon: ClipboardPlus },
   { to: '/historial', label: 'Historial', icon: History },
+  { to: '/servicios-programados', label: 'Programados', icon: CalendarPlus },
+  { to: '/calendario', label: 'Calendario', icon: CalendarDays },
   { to: '/clientes', label: 'Clientes', icon: Users },
 ]
 

@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CarFront, CheckCircle2, ClipboardPlus, Plus, Search, UserPlus, Users, Wrench } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowLeft, CalendarClock, CarFront, CheckCircle2, ClipboardPlus, Plus, Search, UserPlus, Users, Wrench } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { tallerApi } from '../api/taller-api'
 import { Badge, Button, Card, EmptyState, Field, LoadingBlock, Select, TextArea, TextInput } from '../components/ui'
 import { useAuth } from '../context/useAuth'
 import { getErrorMessage, todayIso } from '../lib/utils'
-import type { ClientDetail, ClientPayload, Vehicle } from '../types/api'
+import type { ClientDetail, ClientPayload, ScheduledService, Vehicle } from '../types/api'
+import { ScheduledStatusBadge } from '../components/ScheduledServiceStatus'
 
 type RegistrationMode = 'existing' | 'new' | null
 
@@ -16,6 +18,9 @@ const emptyVehicle = { licensePlate: '', model: '' }
 export function NewServicePage() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const scheduledServiceIdFromUrl = searchParams.get('scheduledServiceId')
   const [mode, setMode] = useState<RegistrationMode>(null)
   const [search, setSearch] = useState('')
   const [selectedClient, setSelectedClient] = useState<ClientDetail | null>(null)
@@ -24,7 +29,8 @@ export function NewServicePage() {
   const [newClient, setNewClient] = useState<ClientPayload>(emptyClient)
   const [newVehicle, setNewVehicle] = useState(emptyVehicle)
   const [addingVehicle, setAddingVehicle] = useState(false)
-  const [service, setService] = useState({ description: '', serviceDate: todayIso(), nextServiceDate: '', totalCost: '', responsibleUserId: '', notes: '' })
+  const [selectedScheduledService, setSelectedScheduledService] = useState<ScheduledService | null>(null)
+  const [service, setService] = useState({ description: '', serviceDate: todayIso(), nextServiceDate: '', nextServiceDescription: '', totalCost: '', responsibleUserId: '', notes: '' })
 
   const clientsQuery = useQuery({
     queryKey: ['clients', 'search', search],
@@ -32,6 +38,34 @@ export function NewServicePage() {
     enabled: mode === 'existing' && search.trim().length > 0,
   })
   const employeesQuery = useQuery({ queryKey: ['active-employees'], queryFn: tallerApi.users.activeEmployees })
+  const scheduledServiceQuery = useQuery({
+    queryKey: ['scheduled-service', scheduledServiceIdFromUrl],
+    queryFn: () => tallerApi.scheduledServices.get(scheduledServiceIdFromUrl as string),
+    enabled: Boolean(scheduledServiceIdFromUrl),
+  })
+  const scheduledServiceFromUrl = scheduledServiceQuery.data?.status === 'PENDING' ? scheduledServiceQuery.data : null
+  const selectedClientFromUrl = scheduledServiceFromUrl ? {
+    id: scheduledServiceFromUrl.clientId,
+    fullName: scheduledServiceFromUrl.clientName,
+    dni: scheduledServiceFromUrl.clientDni,
+    phone: null,
+    email: null,
+    vehicles: [{
+      id: scheduledServiceFromUrl.vehicleId,
+      clientId: scheduledServiceFromUrl.clientId,
+      licensePlate: scheduledServiceFromUrl.licensePlate,
+      model: scheduledServiceFromUrl.vehicleModel,
+    }],
+  } satisfies ClientDetail : null
+  const selectedVehicleFromUrl = selectedClientFromUrl?.vehicles[0] ?? null
+  const currentClient = selectedClient ?? selectedClientFromUrl
+  const currentVehicle = selectedVehicle ?? selectedVehicleFromUrl
+  const currentScheduledService = selectedScheduledService ?? scheduledServiceFromUrl
+  const pendingSchedulesQuery = useQuery({
+    queryKey: ['scheduled-services', 'pending', currentVehicle?.id],
+    queryFn: () => tallerApi.scheduledServices.list({ vehicleId: currentVehicle?.id, status: 'PENDING', page: 0, size: 30 }),
+    enabled: Boolean(currentVehicle) && !scheduledServiceIdFromUrl,
+  })
 
   const defaultResponsibleUserId = employeesQuery.data?.find((employee) => employee.id === user?.id)?.id ?? employeesQuery.data?.[0]?.id ?? ''
   const responsibleUserId = service.responsibleUserId || defaultResponsibleUserId
@@ -43,12 +77,14 @@ export function NewServicePage() {
       queryClient.invalidateQueries({ queryKey: ['services'] })
       queryClient.invalidateQueries({ queryKey: ['stats'] })
       queryClient.invalidateQueries({ queryKey: ['clients'] })
+      queryClient.invalidateQueries({ queryKey: ['scheduled-services'] })
       resetFlow()
     },
     onError: (error) => toast.error(getErrorMessage(error, 'No se pudo registrar el servicio.')),
   })
 
   function resetFlow() {
+    if (scheduledServiceIdFromUrl) navigate('/nuevo-trabajo', { replace: true })
     setMode(null)
     setSearch('')
     setSelectedClient(null)
@@ -56,8 +92,21 @@ export function NewServicePage() {
     setNewClient(emptyClient)
     setNewVehicle(emptyVehicle)
     setAddingVehicle(false)
-    setService((previous) => ({ ...previous, description: '', serviceDate: todayIso(), nextServiceDate: '', totalCost: '', notes: '' }))
+    setSelectedScheduledService(null)
+    setService((previous) => ({ ...previous, description: '', serviceDate: todayIso(), nextServiceDate: '', nextServiceDescription: '', totalCost: '', notes: '' }))
   }
+
+  useEffect(() => {
+    if (scheduledServiceQuery.isError) {
+      toast.error(getErrorMessage(scheduledServiceQuery.error, 'No se pudo cargar el servicio programado.'))
+      navigate('/servicios-programados', { replace: true })
+      return
+    }
+    if (scheduledServiceQuery.data?.status === 'COMPLETED') {
+      toast.error('Este servicio programado ya fue completado.')
+      navigate('/servicios-programados', { replace: true })
+    }
+  }, [navigate, scheduledServiceQuery.data?.status, scheduledServiceQuery.error, scheduledServiceQuery.isError])
 
   async function chooseClient(id: string) {
     setSelectingClientId(id)
@@ -65,6 +114,7 @@ export function NewServicePage() {
       const client = await tallerApi.clients.get(id)
       setSelectedClient(client)
       setSelectedVehicle(null)
+      setSelectedScheduledService(null)
     } catch (error) {
       toast.error(getErrorMessage(error, 'No se pudo cargar el cliente.'))
     } finally {
@@ -117,28 +167,39 @@ export function NewServicePage() {
 
   function submitService(event: FormEvent) {
     event.preventDefault()
-    if (!selectedVehicle || !responsibleUserId) {
+    if (!currentVehicle || !responsibleUserId) {
       toast.error('Selecciona un vehículo y un mecánico responsable.')
       return
     }
+    if (Boolean(service.nextServiceDate) !== Boolean(service.nextServiceDescription.trim())) {
+      toast.error('Para programar el próximo servicio, indica tanto la fecha como la descripción.')
+      return
+    }
     createService.mutate({
-      vehicleId: selectedVehicle.id,
+      vehicleId: currentVehicle.id,
       responsibleUserId,
       description: service.description,
       serviceDate: service.serviceDate,
       nextServiceDate: service.nextServiceDate || undefined,
+      nextServiceDescription: service.nextServiceDescription.trim() || undefined,
+      scheduledServiceId: currentScheduledService?.id,
       totalCost: service.totalCost ? Number(service.totalCost) : undefined,
       notes: service.notes || undefined,
     })
   }
 
-  const currentStep = selectedVehicle ? 3 : selectedClient || mode ? 2 : 1
+  const currentStep = currentVehicle ? 3 : currentClient || mode ? 2 : 1
+  const pendingSchedules = pendingSchedulesQuery.data?.content ?? []
+
+  if (scheduledServiceIdFromUrl && scheduledServiceQuery.isLoading) {
+    return <div className="mx-auto max-w-6xl px-4 py-16 sm:px-7 lg:px-10"><LoadingBlock /></div>
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-7 sm:px-7 lg:px-10">
       <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div><p className="text-sm font-semibold text-orange-700">Operaciones</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Nuevo trabajo</h1><p className="mt-2 text-sm text-slate-500">Registra el servicio y mantén actualizado el historial del vehículo.</p></div>
-        {(mode || selectedClient) && <Button variant="secondary" onClick={resetFlow}><ArrowLeft className="size-4" /> Empezar de nuevo</Button>}
+        {(mode || currentClient) && <Button variant="secondary" onClick={resetFlow}><ArrowLeft className="size-4" /> Empezar de nuevo</Button>}
       </div>
 
       <div className="mb-7 grid grid-cols-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -150,10 +211,11 @@ export function NewServicePage() {
         })}
       </div>
 
-      {!mode && !selectedClient && (
-        <div className="grid gap-5 md:grid-cols-2">
+      {!mode && !currentClient && (
+        <div className="grid gap-5 md:grid-cols-3">
           <ChoiceCard icon={<Users className="size-7" />} title="Cliente ya registrado" description="Busca al cliente por nombre, DNI o placa y selecciona su vehículo." onClick={() => setMode('existing')} />
           <ChoiceCard icon={<UserPlus className="size-7" />} title="Cliente nuevo" description="Registra sus datos y el primer vehículo antes de guardar el servicio." onClick={() => setMode('new')} />
+          <ChoiceCard icon={<CalendarClock className="size-7" />} title="Programar servicio" description="Agenda una próxima visita para un cliente y vehículo, sin registrar un trabajo todavía." onClick={() => navigate('/nuevo-servicio-programado')} />
         </div>
       )}
 
@@ -174,14 +236,15 @@ export function NewServicePage() {
 
       {selectedClient && !selectedVehicle && (
         <Card className="p-5 sm:p-7"><div className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm text-slate-500">Cliente seleccionado</p><h2 className="mt-1 text-xl font-bold text-slate-900">{selectedClient.fullName}</h2><p className="mt-1 text-sm text-slate-500">DNI {selectedClient.dni} · {selectedClient.phone || 'Sin teléfono'}</p></div><Button variant="secondary" onClick={() => { setSelectedClient(null); setMode('existing') }}><ArrowLeft className="size-4" /> Cambiar cliente</Button></div>
-          <h3 className="mb-4 font-bold text-slate-900">Selecciona un vehículo</h3><div className="grid gap-3 md:grid-cols-2">{selectedClient.vehicles.map((vehicle) => <button key={vehicle.id} onClick={() => setSelectedVehicle(vehicle)} className="group flex items-center gap-4 rounded-xl border border-slate-200 p-4 text-left transition hover:border-orange-400 hover:bg-orange-50"><div className="rounded-lg bg-slate-100 p-3 text-slate-600 transition group-hover:bg-orange-100 group-hover:text-orange-700"><CarFront className="size-6" /></div><div><p className="font-bold text-slate-900">{vehicle.model}</p><p className="mt-1"><Badge tone="orange">{vehicle.licensePlate}</Badge></p></div></button>)}</div>
+          <h3 className="mb-4 font-bold text-slate-900">Selecciona un vehículo</h3><div className="grid gap-3 md:grid-cols-2">{selectedClient.vehicles.map((vehicle) => <button key={vehicle.id} onClick={() => { setSelectedVehicle(vehicle); setSelectedScheduledService(null) }} className="group flex items-center gap-4 rounded-xl border border-slate-200 p-4 text-left transition hover:border-orange-400 hover:bg-orange-50"><div className="rounded-lg bg-slate-100 p-3 text-slate-600 transition group-hover:bg-orange-100 group-hover:text-orange-700"><CarFront className="size-6" /></div><div><p className="font-bold text-slate-900">{vehicle.model}</p><p className="mt-1"><Badge tone="orange">{vehicle.licensePlate}</Badge></p></div></button>)}</div>
           {!addingVehicle ? <Button variant="secondary" onClick={() => setAddingVehicle(true)} className="mt-5"><Plus className="size-4" /> Agregar otro vehículo</Button> : <form onSubmit={addVehicle} className="mt-6 rounded-xl border border-orange-200 bg-orange-50 p-4"><p className="mb-4 font-semibold text-orange-900">Datos del nuevo vehículo</p><div className="grid gap-4 sm:grid-cols-2"><Field label="Placa"><TextInput value={newVehicle.licensePlate} onChange={(event) => setNewVehicle({ ...newVehicle, licensePlate: event.target.value.toUpperCase() })} placeholder="ABC-123" /></Field><Field label="Modelo"><TextInput value={newVehicle.model} onChange={(event) => setNewVehicle({ ...newVehicle, model: event.target.value })} placeholder="Marca y modelo" /></Field></div><div className="mt-4 flex gap-3"><Button type="submit" loading={selectingClientId === 'vehicle'}>Guardar vehículo</Button><Button type="button" variant="ghost" onClick={() => setAddingVehicle(false)}>Cancelar</Button></div></form>}
         </Card>
       )}
 
-      {selectedClient && selectedVehicle && (
-        <Card className="p-5 sm:p-7"><div className="mb-7 flex items-center justify-between border-b border-slate-200 pb-5"><div className="flex items-center gap-3"><div className="rounded-lg bg-orange-100 p-3 text-orange-700"><Wrench className="size-6" /></div><div><p className="text-sm text-slate-500">Servicio para</p><h2 className="font-bold text-slate-900">{selectedClient.fullName} · <span className="text-orange-700">{selectedVehicle.licensePlate}</span></h2><p className="text-sm text-slate-500">{selectedVehicle.model}</p></div></div><button onClick={() => setSelectedVehicle(null)} className="text-sm font-semibold text-slate-500 hover:text-orange-700">Cambiar</button></div>
-          <form onSubmit={submitService} className="space-y-5"><Field label="Descripción del trabajo realizado"><TextArea required value={service.description} onChange={(event) => setService({ ...service, description: event.target.value })} placeholder="Ejemplo: cambio de aceite, filtro de aire y revisión de frenos." /></Field><div className="grid gap-4 sm:grid-cols-2"><Field label="Fecha del servicio"><TextInput type="date" required value={service.serviceDate} onChange={(event) => setService({ ...service, serviceDate: event.target.value })} /></Field><Field label="Próximo servicio"><TextInput type="date" value={service.nextServiceDate} onChange={(event) => setService({ ...service, nextServiceDate: event.target.value })} /></Field><Field label="Costo (S/)"><TextInput min="0" step="0.01" type="number" value={service.totalCost} onChange={(event) => setService({ ...service, totalCost: event.target.value })} placeholder="0.00" /></Field><Field label="Mecánico responsable"><Select required value={responsibleUserId} onChange={(event) => setService({ ...service, responsibleUserId: event.target.value })}><option value="">Selecciona un mecánico</option>{employeesQuery.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}</Select></Field></div><Field label="Notas o recomendaciones"><TextArea value={service.notes} onChange={(event) => setService({ ...service, notes: event.target.value })} placeholder="Observaciones para la próxima visita del cliente." /></Field><div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end"><Button type="button" variant="secondary" onClick={resetFlow}>Cancelar</Button><Button type="submit" loading={createService.isPending}><ClipboardPlus className="size-4" /> Guardar servicio</Button></div></form>
+      {currentClient && currentVehicle && (
+        <Card className="p-5 sm:p-7"><div className="mb-7 flex items-center justify-between border-b border-slate-200 pb-5"><div className="flex items-center gap-3"><div className="rounded-lg bg-orange-100 p-3 text-orange-700"><Wrench className="size-6" /></div><div><p className="text-sm text-slate-500">Servicio para</p><h2 className="font-bold text-slate-900">{currentClient.fullName} · <span className="text-orange-700">{currentVehicle.licensePlate}</span></h2><p className="text-sm text-slate-500">{currentVehicle.model}</p></div></div>{!scheduledServiceIdFromUrl && <button onClick={() => { setSelectedVehicle(null); setSelectedScheduledService(null) }} className="text-sm font-semibold text-slate-500 hover:text-orange-700">Cambiar</button>}</div>
+          {currentScheduledService ? <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="flex items-center gap-2 text-sm font-bold text-emerald-900"><CheckCircle2 className="size-4" /> Estás completando un servicio programado</p><p className="mt-1 text-sm text-emerald-800">Programado para {currentScheduledService.scheduledDate} · {currentScheduledService.description || 'Sin descripción registrada'}</p></div><ScheduledStatusBadge schedule={currentScheduledService} /></div>{!scheduledServiceIdFromUrl && <button type="button" onClick={() => setSelectedScheduledService(null)} className="mt-3 text-sm font-semibold text-emerald-800 underline underline-offset-2">Registrar como servicio nuevo</button>}</div> : pendingSchedulesQuery.isLoading ? <div className="mb-6 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">Buscando servicios programados para este vehículo…</div> : pendingSchedules.length ? <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="font-bold text-amber-900">Servicios programados pendientes</p><p className="mt-1 text-sm text-amber-800">Selecciona uno si el trabajo que registrarás corresponde a una programación previa.</p><div className="mt-3 grid gap-2">{pendingSchedules.map((scheduledService) => <button type="button" key={scheduledService.id} onClick={() => setSelectedScheduledService(scheduledService)} className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-white p-3 text-left transition hover:border-orange-400 hover:bg-orange-50 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm font-semibold text-slate-900">{scheduledService.scheduledDate} · {scheduledService.description || 'Servicio sin descripción'}</span><span className="flex items-center gap-2"><ScheduledStatusBadge schedule={scheduledService} /><span className="text-xs font-bold text-orange-700">Completar</span></span></button>)}</div></div> : null}
+          <form onSubmit={submitService} className="space-y-5"><Field label="Descripción del trabajo realizado"><TextArea required value={service.description} onChange={(event) => setService({ ...service, description: event.target.value })} placeholder="Ejemplo: cambio de aceite, filtro de aire y revisión de frenos." /></Field><div className="grid gap-4 sm:grid-cols-2"><Field label="Fecha del servicio"><TextInput type="date" required value={service.serviceDate} onChange={(event) => setService({ ...service, serviceDate: event.target.value })} /></Field><Field label="Costo (S/)"><TextInput min="0" step="0.01" type="number" value={service.totalCost} onChange={(event) => setService({ ...service, totalCost: event.target.value })} placeholder="0.00" /></Field><Field label="Mecánico responsable"><Select required value={responsibleUserId} onChange={(event) => setService({ ...service, responsibleUserId: event.target.value })}><option value="">Selecciona un mecánico</option>{employeesQuery.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName}</option>)}</Select></Field></div><div className="rounded-xl border border-sky-200 bg-sky-50/60 p-4"><div className="mb-4"><p className="font-bold text-sky-950">Programar próximo servicio <span className="font-medium text-sky-700">(opcional)</span></p><p className="mt-1 text-sm text-sky-800">Al completar ambos campos se creará una programación independiente en el calendario.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Fecha programada"><TextInput type="date" value={service.nextServiceDate} onChange={(event) => setService({ ...service, nextServiceDate: event.target.value })} /></Field><Field label="Descripción del próximo servicio"><TextInput value={service.nextServiceDescription} onChange={(event) => setService({ ...service, nextServiceDescription: event.target.value })} placeholder="Ejemplo: mantenimiento preventivo" /></Field></div></div><Field label="Notas o recomendaciones"><TextArea value={service.notes} onChange={(event) => setService({ ...service, notes: event.target.value })} placeholder="Observaciones para la próxima visita del cliente." /></Field><div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end"><Button type="button" variant="secondary" onClick={resetFlow}>Cancelar</Button><Button type="submit" loading={createService.isPending}><ClipboardPlus className="size-4" /> Guardar servicio</Button></div></form>
         </Card>
       )}
     </div>

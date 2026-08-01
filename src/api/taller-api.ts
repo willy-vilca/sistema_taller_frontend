@@ -7,6 +7,9 @@ import type {
   DashboardStats,
   LoginResponse,
   PageResponse,
+  ScheduledService,
+  ScheduledServicePayload,
+  ScheduledServiceStatus,
   ServicePayload,
   ServiceRecord,
   SystemUser,
@@ -47,8 +50,15 @@ export const tallerApi = {
     list: async (filters: { search?: string; vehicleId?: string; fromDate?: string; toDate?: string; page?: number; size?: number }) =>
       (await http.get<PageResponse<ServiceRecord>>(`/services${queryString(filters)}`)).data,
     stats: async () => (await http.get<DashboardStats>('/services/stats')).data,
+    get: async (id: string) => (await http.get<ServiceRecord>(`/services/${id}`)).data,
     create: async (payload: ServicePayload) => (await http.post<ServiceRecord>('/services', payload)).data,
     update: async (id: string, payload: ServicePayload) => (await http.put<ServiceRecord>(`/services/${id}`, payload)).data,
+  },
+  scheduledServices: {
+    list: async (filters: { search?: string; vehicleId?: string; fromDate?: string; toDate?: string; status?: ScheduledServiceStatus; page?: number; size?: number }) =>
+      (await http.get<PageResponse<ScheduledService>>(`/scheduled-services${queryString(filters)}`)).data,
+    get: async (id: string) => (await http.get<ScheduledService>(`/scheduled-services/${id}`)).data,
+    create: async (payload: ScheduledServicePayload) => (await http.post<ScheduledService>('/scheduled-services', payload)).data,
   },
   users: {
     list: async () => (await http.get<SystemUser[]>('/users')).data,

@@ -77,6 +77,25 @@ export interface ServiceRecord {
   notes: string | null
 }
 
+export type ScheduledServiceStatus = 'PENDING' | 'COMPLETED'
+
+export interface ScheduledService {
+  id: string
+  clientId: string
+  clientName: string
+  clientDni: string
+  vehicleId: string
+  licensePlate: string
+  vehicleModel: string
+  description: string | null
+  scheduledDate: string
+  status: ScheduledServiceStatus
+  sourceServiceRecordId: string | null
+  completedServiceRecordId: string | null
+  completedServiceDate: string | null
+  createdAt: string
+}
+
 export interface DashboardStats {
   clients: number
   vehicles: number
@@ -108,8 +127,16 @@ export interface ServicePayload {
   description: string
   serviceDate: string
   nextServiceDate?: string
+  nextServiceDescription?: string
+  scheduledServiceId?: string
   totalCost?: number
   notes?: string
+}
+
+export interface ScheduledServicePayload {
+  vehicleId: string
+  scheduledDate: string
+  description?: string
 }
 
 export interface UserPayload {
