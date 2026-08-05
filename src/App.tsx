@@ -6,6 +6,8 @@ import { AppShell } from './components/AppShell'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/useAuth'
 import { ClientsPage } from './pages/ClientsPage'
+import { AdminDashboardPage } from './pages/AdminDashboardPage'
+import { AdvancedAnalyticsPage } from './pages/AdvancedAnalyticsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
@@ -28,6 +30,11 @@ function AdminRoute({ children }: { children: ReactNode }) {
   return user?.role === 'ADMIN' ? children : <Navigate to="/nuevo-trabajo" replace />
 }
 
+function HomeRedirect() {
+  const { user } = useAuth()
+  return <Navigate to={user?.role === 'ADMIN' ? '/dashboard' : '/nuevo-trabajo'} replace />
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -35,7 +42,9 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<ProtectedLayout />}>
-            <Route index element={<Navigate to="/nuevo-trabajo" replace />} />
+            <Route index element={<HomeRedirect />} />
+            <Route path="/dashboard" element={<AdminRoute><AdminDashboardPage /></AdminRoute>} />
+            <Route path="/consultas-avanzadas" element={<AdminRoute><AdvancedAnalyticsPage /></AdminRoute>} />
             <Route path="/nuevo-trabajo" element={<NewServicePage />} />
             <Route path="/nuevo-servicio-programado" element={<NewScheduledServicePage />} />
             <Route path="/historial" element={<HistoryPage />} />

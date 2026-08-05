@@ -1,5 +1,10 @@
 import { http } from './http'
 import type {
+  AnalyticsDashboard,
+  AnalyticsFilterOptions,
+  AnalyticsServiceFilters,
+  AnalyticsServiceRecord,
+  AnalyticsSummary,
   AuthenticatedUser,
   ClientDetail,
   ClientPayload,
@@ -19,9 +24,11 @@ import type {
   VehiclePayload,
 } from '../types/api'
 
-function queryString(values: Record<string, string | number | undefined | null>) {
+type QueryValue = string | number | boolean | undefined | null
+
+function queryString(values: object) {
   const params = new URLSearchParams()
-  Object.entries(values).forEach(([key, value]) => {
+  Object.entries(values as Record<string, QueryValue>).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
   })
   const serialized = params.toString()
@@ -59,6 +66,15 @@ export const tallerApi = {
       (await http.get<PageResponse<ScheduledService>>(`/scheduled-services${queryString(filters)}`)).data,
     get: async (id: string) => (await http.get<ScheduledService>(`/scheduled-services/${id}`)).data,
     create: async (payload: ScheduledServicePayload) => (await http.post<ScheduledService>('/scheduled-services', payload)).data,
+  },
+  analytics: {
+    dashboard: async (filters: { fromDate?: string; toDate?: string }) =>
+      (await http.get<AnalyticsDashboard>(`/analytics/dashboard${queryString(filters)}`)).data,
+    filterOptions: async () => (await http.get<AnalyticsFilterOptions>('/analytics/filter-options')).data,
+    services: async (filters: AnalyticsServiceFilters) =>
+      (await http.get<PageResponse<AnalyticsServiceRecord>>(`/analytics/services${queryString(filters)}`)).data,
+    servicesSummary: async (filters: Omit<AnalyticsServiceFilters, 'page' | 'size' | 'sort'>) =>
+      (await http.get<AnalyticsSummary>(`/analytics/services/summary${queryString(filters)}`)).data,
   },
   users: {
     list: async () => (await http.get<SystemUser[]>('/users')).data,

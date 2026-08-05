@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, CarFront, ClipboardPlus, History, LogOut, Menu, Settings, Users, Wrench } from 'lucide-react'
+import { CalendarDays, CalendarPlus, CarFront, ClipboardPlus, History, LayoutDashboard, LogOut, Menu, SearchCheck, Settings, Users, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
@@ -12,11 +12,16 @@ const baseNavigation = [
   { to: '/clientes', label: 'Clientes', icon: Users },
 ]
 
+const adminNavigation = [
+  { to: '/dashboard', label: 'Panel de control', icon: LayoutDashboard },
+  { to: '/consultas-avanzadas', label: 'Consultas avanzadas', icon: SearchCheck },
+]
+
 export function AppShell() {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)
   const navigation = user?.role === 'ADMIN'
-    ? [...baseNavigation, { to: '/administracion', label: 'Administración', icon: Settings }]
+    ? [adminNavigation[0], ...baseNavigation, adminNavigation[1], { to: '/administracion', label: 'Administración', icon: Settings }]
     : baseNavigation
 
   return (

@@ -103,6 +103,76 @@ export interface DashboardStats {
   revenue: number
 }
 
+export type AnalyticsServiceOrigin = 'NEW' | 'SCHEDULED'
+export type AnalyticsServiceSort = 'SERVICE_DATE_DESC' | 'SERVICE_DATE_ASC' | 'COST_DESC' | 'COST_ASC'
+
+export interface AnalyticsTrendPoint {
+  period: string
+  serviceCount: number
+  revenue: number
+}
+
+export interface AnalyticsRanking {
+  id: string
+  label: string
+  secondaryLabel: string | null
+  serviceCount: number
+  revenue: number
+}
+
+export interface AnalyticsDashboard {
+  fromDate: string
+  toDate: string
+  serviceCount: number
+  revenue: number
+  averageTicket: number
+  newServiceCount: number
+  scheduledCompletionCount: number
+  pendingScheduledServiceCount: number
+  overdueScheduledServiceCount: number
+  trend: AnalyticsTrendPoint[]
+  topClients: AnalyticsRanking[]
+  topVehicles: AnalyticsRanking[]
+  topEmployees: AnalyticsRanking[]
+  priorityScheduledServices: ScheduledService[]
+}
+
+export interface AnalyticsServiceRecord {
+  service: ServiceRecord
+  origin: AnalyticsServiceOrigin
+  completedScheduledServiceId: string | null
+}
+
+export interface AnalyticsSummary {
+  serviceCount: number
+  revenue: number
+  averageTicket: number
+  newServiceCount: number
+  scheduledCompletionCount: number
+}
+
+export interface AnalyticsFilterOptions {
+  clients: Array<{ id: string; fullName: string; dni: string }>
+  vehicles: Array<{ id: string; clientId: string; clientName: string; licensePlate: string; model: string }>
+  employees: Array<{ id: string; fullName: string; username: string; active: boolean }>
+}
+
+export interface AnalyticsServiceFilters {
+  search?: string
+  clientId?: string
+  vehicleId?: string
+  responsibleUserId?: string
+  fromDate?: string
+  toDate?: string
+  minCost?: number
+  maxCost?: number
+  origin?: AnalyticsServiceOrigin
+  hasNextService?: boolean
+  sort?: AnalyticsServiceSort
+  page?: number
+  size?: number
+}
+
 export interface ApiError {
   status: number
   message: string
