@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, startOfMonth, startOfWeek, subMonths } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { CalendarDays, ChevronLeft, ChevronRight, CirclePlus, ClipboardCheck, Wrench } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, CirclePlus, ClipboardCheck, Pencil, Wrench } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { tallerApi } from '../api/taller-api'
+import { EditScheduledServiceModal } from '../components/EditScheduledServiceModal'
 import { ServiceDetailsModal } from '../components/ServiceDetailsModal'
 import { ScheduledStatusBadge } from '../components/ScheduledServiceStatus'
 import { Badge, Button, Card, EmptyState, LoadingBlock, Modal } from '../components/ui'
 import { getSchedulePresentation } from '../lib/schedule-presentation'
 import { cn, formatDate } from '../lib/utils'
 import type { ScheduledService, ServiceRecord } from '../types/api'
+import { useAuth } from '../context/useAuth'
 
 type CalendarEvent =
   | { type: 'SERVICE'; service: ServiceRecord }
@@ -20,9 +22,11 @@ const weekDays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
 export function CalendarPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [currentMonth, setCurrentMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [detailServiceId, setDetailServiceId] = useState<string | null>(null)
+  const [editingScheduledService, setEditingScheduledService] = useState<ScheduledService | null>(null)
   const monthRange = useMemo(() => {
     const monthStart = startOfMonth(currentMonth)
     const monthEnd = endOfMonth(currentMonth)
@@ -64,8 +68,9 @@ export function CalendarPage() {
 
       {!isLoading && !eventsByDate.size && <Card className="mt-5"><EmptyState icon={<CalendarDays className="size-6" />} title="No hay eventos este mes" description="Prueba otro mes o crea una programación para organizar la próxima visita." /></Card>}
 
-      <DayDetailsModal date={selectedDate} events={selectedEvents} onClose={() => setSelectedDate(null)} onAddScheduled={() => selectedDate && navigate(`/nuevo-servicio-programado?date=${selectedDate}`)} onOpenService={setDetailServiceId} onProcessScheduled={(scheduledService) => navigate(`/nuevo-trabajo?scheduledServiceId=${scheduledService.id}`)} />
+      <DayDetailsModal date={selectedDate} events={selectedEvents} onClose={() => setSelectedDate(null)} onAddScheduled={() => selectedDate && navigate(`/nuevo-servicio-programado?date=${selectedDate}`)} onOpenService={setDetailServiceId} onProcessScheduled={(scheduledService) => navigate(`/nuevo-trabajo?scheduledServiceId=${scheduledService.id}`)} onEditScheduled={setEditingScheduledService} canManage={user?.role === 'ADMIN'} />
       <ServiceDetailsModal serviceId={detailServiceId} onClose={() => setDetailServiceId(null)} />
+      <EditScheduledServiceModal scheduledService={editingScheduledService} onClose={() => setEditingScheduledService(null)} />
     </div>
   )
 }
@@ -83,13 +88,13 @@ function ScheduledEventPill({ scheduledService, onClick }: { scheduledService: S
   return <button type="button" onClick={onClick} className={cn('block w-full truncate rounded-md px-2 py-1 text-left text-[11px] font-semibold ring-1 transition hover:brightness-95', presentation.calendarClassName)} title={`Programado: ${scheduledService.description || 'Sin descripción'}`}>◷ {scheduledService.licensePlate} · {scheduledService.description || 'Servicio programado'}</button>
 }
 
-function DayDetailsModal({ date, events, onClose, onAddScheduled, onOpenService, onProcessScheduled }: { date: string | null; events: CalendarEvent[]; onClose: () => void; onAddScheduled: () => void; onOpenService: (id: string) => void; onProcessScheduled: (scheduledService: ScheduledService) => void }) {
-  return <Modal open={Boolean(date)} onClose={onClose} title={date ? `Servicios del ${formatDate(date)}` : 'Servicios del día'} description="Revisa los detalles o agenda una nueva visita en esta fecha." className="sm:max-w-3xl"><div className="mb-5 flex justify-end"><Button onClick={onAddScheduled}><CirclePlus className="size-4" /> Programar en este día</Button></div>{events.length ? <div className="space-y-3">{events.map((event) => event.type === 'SERVICE' ? <article key={`service-detail-${event.service.id}`} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="green">Servicio realizado</Badge><Badge tone="orange">{event.service.licensePlate}</Badge><span className="text-sm text-slate-600">{event.service.clientName}</span></div><h3 className="mt-2 font-bold text-slate-900">{event.service.description}</h3><p className="mt-1 text-sm text-slate-600">Responsable: {event.service.responsibleUser.fullName}</p>{event.service.notes && <p className="mt-2 text-sm text-slate-600">{event.service.notes}</p>}</div><Button variant="secondary" onClick={() => onOpenService(event.service.id)}><ClipboardCheck className="size-4" /> Ver detalle</Button></div></article> : <ScheduledDayDetail key={`scheduled-detail-${event.scheduledService.id}`} scheduledService={event.scheduledService} onProcess={() => onProcessScheduled(event.scheduledService)} />)}</div> : <EmptyState icon={<CalendarDays className="size-6" />} title="No hay eventos para este día" description="Puedes crear una programación con esta fecha ya seleccionada." />}</Modal>
+function DayDetailsModal({ date, events, onClose, onAddScheduled, onOpenService, onProcessScheduled, onEditScheduled, canManage }: { date: string | null; events: CalendarEvent[]; onClose: () => void; onAddScheduled: () => void; onOpenService: (id: string) => void; onProcessScheduled: (scheduledService: ScheduledService) => void; onEditScheduled: (scheduledService: ScheduledService) => void; canManage: boolean }) {
+  return <Modal open={Boolean(date)} onClose={onClose} title={date ? `Servicios del ${formatDate(date)}` : 'Servicios del día'} description="Revisa los detalles, procesa o administra las programaciones pendientes." className="sm:max-w-3xl"><div className="mb-5 flex justify-end"><Button onClick={onAddScheduled}><CirclePlus className="size-4" /> Programar en este día</Button></div>{events.length ? <div className="space-y-3">{events.map((event) => event.type === 'SERVICE' ? <article key={`service-detail-${event.service.id}`} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4"><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="green">Servicio realizado</Badge><Badge tone="orange">{event.service.licensePlate}</Badge><span className="text-sm text-slate-600">{event.service.clientName}</span></div><h3 className="mt-2 font-bold text-slate-900">{event.service.description}</h3><p className="mt-1 text-sm text-slate-600">Responsable: {event.service.responsibleUser.fullName}</p>{event.service.notes && <p className="mt-2 text-sm text-slate-600">{event.service.notes}</p>}</div><Button variant="secondary" onClick={() => onOpenService(event.service.id)}><ClipboardCheck className="size-4" /> Ver detalle</Button></div></article> : <ScheduledDayDetail key={`scheduled-detail-${event.scheduledService.id}`} scheduledService={event.scheduledService} onProcess={() => onProcessScheduled(event.scheduledService)} onEdit={() => onEditScheduled(event.scheduledService)} canManage={canManage} />)}</div> : <EmptyState icon={<CalendarDays className="size-6" />} title="No hay eventos para este día" description="Puedes crear una programación con esta fecha ya seleccionada." />}</Modal>
 }
 
-function ScheduledDayDetail({ scheduledService, onProcess }: { scheduledService: ScheduledService; onProcess: () => void }) {
+function ScheduledDayDetail({ scheduledService, onProcess, onEdit, canManage }: { scheduledService: ScheduledService; onProcess: () => void; onEdit: () => void; canManage: boolean }) {
   const presentation = getSchedulePresentation(scheduledService)
-  return <article className={cn('rounded-xl border p-4', presentation.cardClassName)}><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><ScheduledStatusBadge schedule={scheduledService} /><Badge tone="orange">{scheduledService.licensePlate}</Badge><span className="text-sm text-slate-600">{scheduledService.clientName} · {scheduledService.vehicleModel}</span></div><h3 className="mt-2 font-bold text-slate-900">{scheduledService.description || 'Servicio sin descripción'}</h3><p className="mt-1 text-sm text-slate-600">{presentation.description}</p></div><Button onClick={onProcess}><Wrench className="size-4" /> Procesar</Button></div></article>
+  return <article className={cn('rounded-xl border p-4', presentation.cardClassName)}><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><ScheduledStatusBadge schedule={scheduledService} /><Badge tone="orange">{scheduledService.licensePlate}</Badge><span className="text-sm text-slate-600">{scheduledService.clientName} · {scheduledService.vehicleModel}</span></div><h3 className="mt-2 font-bold text-slate-900">{scheduledService.description || 'Servicio sin descripción'}</h3><p className="mt-1 text-sm text-slate-600">{presentation.description}</p></div><div className="flex flex-wrap gap-2"><Button onClick={onProcess}><Wrench className="size-4" /> Procesar</Button>{canManage && <Button variant="secondary" onClick={onEdit}><Pencil className="size-4" /> Editar</Button>}</div></div></article>
 }
 
 function Legend({ label, className }: { label: string; className: string }) {

@@ -66,6 +66,8 @@ export const tallerApi = {
       (await http.get<PageResponse<ScheduledService>>(`/scheduled-services${queryString(filters)}`)).data,
     get: async (id: string) => (await http.get<ScheduledService>(`/scheduled-services/${id}`)).data,
     create: async (payload: ScheduledServicePayload) => (await http.post<ScheduledService>('/scheduled-services', payload)).data,
+    update: async (id: string, payload: ScheduledServicePayload) => (await http.put<ScheduledService>(`/scheduled-services/${id}`, payload)).data,
+    remove: async (id: string) => http.delete(`/scheduled-services/${id}`),
   },
   analytics: {
     dashboard: async (filters: { fromDate?: string; toDate?: string }) =>
