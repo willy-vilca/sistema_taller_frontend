@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Download, FileDown, FileSpreadsheet, History, Search, Wrench } from 'lucide-react'
+import { CalendarDays, Download, FileDown, FileImage, FileSpreadsheet, History, Search, Wrench } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { tallerApi } from '../api/taller-api'
 import { Badge, Button, Card, EmptyState, Field, LoadingBlock, TextInput } from '../components/ui'
+import { downloadHistoryAsJpg } from '../lib/history-image-export'
 import { formatCurrency, formatDate } from '../lib/utils'
 import type { ServiceRecord } from '../types/api'
 
@@ -23,6 +25,7 @@ export function HistoryPage() {
   const [search, setSearch] = useState('')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [isExportingImage, setIsExportingImage] = useState(false)
   const servicesQuery = useQuery({
     queryKey: ['services', { search, fromDate, toDate }],
     queryFn: () => tallerApi.services.list({ search, fromDate, toDate, page: 0, size: 100 }),
@@ -36,9 +39,24 @@ export function HistoryPage() {
     setToDate('')
   }
 
+  async function downloadJpg() {
+    setIsExportingImage(true)
+    try {
+      await downloadHistoryAsJpg(records, { search, fromDate, toDate })
+      toast.success('Imagen JPG descargada correctamente.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se pudo generar la imagen JPG.')
+    } finally {
+      setIsExportingImage(false)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-7 sm:px-7 lg:px-10">
-      <div className="mb-7 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><p className="text-sm font-semibold text-orange-700">Seguimiento</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Historial de servicios</h1><p className="mt-2 text-sm text-slate-500">Consulta los trabajos registrados y exporta la información cuando la necesites.</p></div><div className="no-print flex flex-wrap gap-2"><Button variant="secondary" onClick={() => window.print()}><FileDown className="size-4" /> Guardar PDF</Button><Button variant="secondary" onClick={() => downloadCsv(records)} disabled={!records.length}><FileSpreadsheet className="size-4" /> Exportar Excel</Button></div></div>
+      <div className="mb-7 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div><p className="text-sm font-semibold text-orange-700">Seguimiento</p><h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Historial de servicios</h1><p className="mt-2 text-sm text-slate-500">Consulta los trabajos registrados y exporta la información cuando la necesites.</p></div>
+        <div className="no-print flex flex-wrap gap-2"><Button variant="secondary" onClick={() => window.print()}><FileDown className="size-4" /> Guardar PDF</Button><Button variant="secondary" onClick={downloadJpg} loading={isExportingImage} disabled={!records.length}><FileImage className="size-4" /> Descargar JPG</Button><Button variant="secondary" onClick={() => downloadCsv(records)} disabled={!records.length}><FileSpreadsheet className="size-4" /> Exportar Excel</Button></div>
+      </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3"><StatCard label="Clientes" value={statsQuery.data?.clients ?? '—'} icon={<History className="size-5" />} /><StatCard label="Servicios registrados" value={statsQuery.data?.services ?? '—'} icon={<Wrench className="size-5" />} /><StatCard label="Ingresos acumulados" value={statsQuery.data ? formatCurrency(statsQuery.data.revenue) : '—'} icon={<Download className="size-5" />} /></div>
 

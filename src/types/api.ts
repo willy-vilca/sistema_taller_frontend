@@ -55,7 +55,9 @@ export interface UserSummary {
 }
 
 export interface SystemUser extends UserSummary {
+  email: string | null
   role: Role
+  scheduleNotificationsEnabled: boolean
   active: boolean
   lastLoginAt: string | null
   createdAt: string
@@ -212,5 +214,7 @@ export interface ScheduledServicePayload {
 export interface UserPayload {
   username: string
   fullName: string
+  email?: string
   role: Role
+  scheduleNotificationsEnabled: boolean
 }
