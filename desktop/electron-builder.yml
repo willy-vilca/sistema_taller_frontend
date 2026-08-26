@@ -1,0 +1,26 @@
+appId: com.tallersanmarcos.desktop
+productName: Taller San Marcos
+copyright: Copyright © 2026 Taller San Marcos
+directories:
+  output: release
+files:
+  - desktop/main.cjs
+  - package.json
+asar: true
+extraResources:
+  - from: ../taller-api/target/taller-api-0.0.1-SNAPSHOT.jar
+    to: backend/taller-api.jar
+  - from: desktop/runtime
+    to: runtime
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Taller San Marcos
